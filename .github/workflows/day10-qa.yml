@@ -1,0 +1,57 @@
+name: Verify the December recording studio
+on:
+  push:
+    branches: [day10-validation]
+    paths: [src/**, tests/**, index.html, public/art/**, .github/workflows/day10-qa.yml, qa/day10.cjs]
+permissions:
+  contents: write
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+        env:
+          VITE_SITE_URL: https://olgaiv39.github.io/advent-of-slop-10-musical-instrument
+      - name: Play the production build in desktop and mobile Chromium
+        run: |
+          npm install --prefix "$RUNNER_TEMP/day10-browser" playwright
+          export NODE_PATH="$RUNNER_TEMP/day10-browser/node_modules"
+          export CHROME_BIN="$(command -v google-chrome)"
+          if [ -z "$CHROME_BIN" ]; then
+            "$RUNNER_TEMP/day10-browser/node_modules/.bin/playwright" install --with-deps chromium
+          fi
+          mkdir -p "$RUNNER_TEMP/www/advent-of-slop-10-musical-instrument"
+          cp -a dist/. "$RUNNER_TEMP/www/advent-of-slop-10-musical-instrument/"
+          python3 -m http.server 4173 --bind 127.0.0.1 --directory "$RUNNER_TEMP/www" > "$RUNNER_TEMP/studio-server.log" 2>&1 &
+          trap 'kill "$!" 2>/dev/null || true' EXIT
+          for i in {1..15}; do
+            curl -fsS http://127.0.0.1:4173/advent-of-slop-10-musical-instrument/ >/dev/null && break
+            sleep 1
+          done
+          node qa/day10.cjs || { tail -30 "$RUNNER_TEMP/studio-server.log"; exit 1; }
+      - name: Save Chromium captures
+        run: |
+          mkdir -p qa-output/parts
+          split -b 400000 -d -a 3 public/preview.png qa-output/parts/preview-
+          sha256sum public/preview.png qa-output/album.png > qa-output/sha256.txt
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add public/preview.png qa-output/*.jpg qa-output/album.png qa-output/parts qa-output/sha256.txt
+          git commit -m 'Capture the winter studio and album cover'
+          git push origin HEAD:day10-validation
+      - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f
+        if: always()
+        with:
+          name: December-2000-browser-review
+          path: |
+            public/preview.png
+            qa-output/*.jpg
+            qa-output/album.png

@@ -1,0 +1,59 @@
+# Uses the exact social image published on main.
+name: Verify the published December studio
+on:
+  push:
+    branches: [day10-validation]
+    paths: [.github/workflows/day10-live.yml]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      SITE: https://olgaiv39.github.io/advent-of-slop-10-musical-instrument
+      RELEASE: 9fdcdad18e3f1a24d3306698e316ec00e64c5d67
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+        env:
+          VITE_SITE_URL: https://olgaiv39.github.io/advent-of-slop-10-musical-instrument
+      - name: Confirm the live application matches the release
+        run: |
+          set -euo pipefail
+          for attempt in {1..30}; do
+            if curl -fsSL "$SITE/index.html?verify=$RELEASE-$attempt" -o "$RUNNER_TEMP/live-match" && cmp -s dist/index.html "$RUNNER_TEMP/live-match"; then break; fi
+            sleep 5
+          done
+          for asset in index.html preview.png favicon.png art/warsaw.webp assets/*; do
+            if [[ "$asset" == 'assets/*' ]]; then
+              for file in dist/assets/*; do
+                path="${file#dist/}"
+                curl -fsSL "$SITE/$path?release=$RELEASE" -o "$RUNNER_TEMP/live-match"
+                cmp "$file" "$RUNNER_TEMP/live-match"
+              done
+            else
+              curl -fsSL "$SITE/$asset?release=$RELEASE" -o "$RUNNER_TEMP/live-match"
+              cmp "dist/$asset" "$RUNNER_TEMP/live-match"
+            fi
+          done
+          echo "Live HTML, preview, artwork, CSS and JavaScript match the release $RELEASE"
+      - name: Play the live GitHub Pages version in Chromium
+        run: |
+          npm install --prefix "$RUNNER_TEMP/day10-browser" playwright
+          export NODE_PATH="$RUNNER_TEMP/day10-browser/node_modules"
+          export CHROME_BIN="$(command -v google-chrome)"
+          if [ -z "$CHROME_BIN" ]; then
+            "$RUNNER_TEMP/day10-browser/node_modules/.bin/playwright" install --with-deps chromium
+          fi
+          PLAY_URL="$SITE/" node qa/day10.cjs
+      - name: Confirm the downloadable example album cover
+        run: |
+          curl -fsSL "https://raw.githubusercontent.com/olgaiv39/advent-of-slop-10-musical-instrument/6bd4281cf89087448d656ae18f962dbd36e863cf/qa-output/album.png" -o "$RUNNER_TEMP/december-cover.png"
+          node -e 'const b=require("node:fs").readFileSync(process.env.RUNNER_TEMP+"/december-cover.png"); if(b.subarray(0,8).toString("hex")!=="89504e470d0a1a0a"||b.readUInt32BE(16)!==2400||b.readUInt32BE(20)!==2400) process.exit(1); console.log("Public album cover is a 2400 × 2400 PNG")'
