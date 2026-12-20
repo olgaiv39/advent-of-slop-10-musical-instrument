@@ -1,2 +1,2 @@
-66009cd86052aa89fc451119bef909cdfd4c5bf9c14ac3986f4bd0107696a8a1  public/preview.png
-8438aadc20b1888e9210d107d83454f53803eeefa7a0009f7f136a0f16e9a4cf  qa-output/album.png
+5120abd75535ab7a89e872ba2b04330fa885a392d923a356fe17cb43b5df6aef  public/preview.png
+cf6588bb367804835c9ccf5ca80cc2fd2ef07ee4b2708302594b3f3c02d7dc49  qa-output/album.png
