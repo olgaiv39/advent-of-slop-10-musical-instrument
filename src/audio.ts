@@ -227,7 +227,7 @@ export class StudioSound {
     gain.gain.linearRampToValueAtTime(amplitude,when+attack);
     if(track===3)gain.gain.setTargetAtTime(amplitude*.76,when+attack,.60);
     source.start(when);
-    let ending=when+90, stopped=false;
+    let ending=Infinity, stopped=false;
     const voice: Voice = {
       get end(){return ending;},
       off(time=ctx.currentTime,fast=false){
@@ -265,7 +265,8 @@ export class StudioSound {
       off:(time=this.ctx.currentTime)=>{
         if(time>=when+.08)return;
         if(time<when){osc.stop(time);return;}
-        gain.gain.cancelAndHoldAtTime(time);
+        if(typeof gain.gain.cancelAndHoldAtTime==='function')gain.gain.cancelAndHoldAtTime(time);
+        else gain.gain.cancelScheduledValues(time);
         gain.gain.setTargetAtTime(.0001,time,.006);
         osc.stop(Math.min(when+.08,time+.027));
       },

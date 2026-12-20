@@ -138,7 +138,7 @@ function wav(bytes,expected){
       await page.keyboard.down('a');
       await page.waitForFunction(track=>{
         const node=document.querySelector(`[data-channel="${track}"] .meter span`);
-        return Number(node.style.transform.match(/[.\d]+/)?.[0])>.018;
+        return Number(node.style.transform.slice(7,-1))>.018;
       },i,{timeout:8500});
       await page.keyboard.up('a');
     }
@@ -228,7 +228,8 @@ function wav(bytes,expected){
     const exact=await page.evaluate(()=>window.starts.slice(0,2));
     assert.ok(Math.abs((exact[1].at-exact[0].at)-16*60/180)<.009);
     await page.getByRole('button',{name:'Stop',exact:true}).click();
-    await page.waitForFunction(()=>!document.querySelector('.ringing') && [...document.querySelectorAll('.meter span')].every(n=>Number(n.style.transform.match(/[.\d]+/)?.[0])<.025));
+    await page.waitForFunction(()=>!document.querySelector('.ringing') && [...document.querySelectorAll('.meter span')].every(n=>Number(n.style.transform.slice(7,-1))<.025));
+    console.log('Recording replacement, silence after Stop, and exact 4-bar loop scheduling verified.');
     await page.setViewportSize({width:1280,height:800});
     await frame(page);
     await page.close();
