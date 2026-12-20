@@ -11,7 +11,7 @@ jobs:
     timeout-minutes: 8
     env:
       SITE: https://olgaiv39.github.io/advent-of-slop-10-musical-instrument
-      RELEASE: df45936423861d87e1ebf0ce662481180c076d17
+      RELEASE: 9fdcdad18e3f1a24d3306698e316ec00e64c5d67
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
@@ -54,5 +54,5 @@ jobs:
           PLAY_URL="$SITE/" node qa/day10.cjs
       - name: Confirm the downloadable example album cover
         run: |
-          curl -fsSL "https://raw.githubusercontent.com/olgaiv39/advent-of-slop-10-musical-instrument/6d207d4523ae807ebea6c6455b08a3877240c23f/qa-output/album.png" -o "$RUNNER_TEMP/december-cover.png"
+          curl -fsSL "https://raw.githubusercontent.com/olgaiv39/advent-of-slop-10-musical-instrument/6bd4281cf89087448d656ae18f962dbd36e863cf/qa-output/album.png" -o "$RUNNER_TEMP/december-cover.png"
           node -e 'const b=require("node:fs").readFileSync(process.env.RUNNER_TEMP+"/december-cover.png"); if(b.subarray(0,8).toString("hex")!=="89504e470d0a1a0a"||b.readUInt32BE(16)!==2400||b.readUInt32BE(20)!==2400) process.exit(1); console.log("Public album cover is a 2400 × 2400 PNG")'
