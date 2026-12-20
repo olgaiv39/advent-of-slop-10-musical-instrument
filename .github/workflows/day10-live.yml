@@ -1,3 +1,4 @@
+# Uses the exact social image published on main.
 name: Verify the published December studio
 on:
   push:
