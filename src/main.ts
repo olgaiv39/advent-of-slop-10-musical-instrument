@@ -124,7 +124,7 @@ const keys=at('keys');
 const tape=at<HTMLInputElement>('position');
 const selection=at<HTMLSelectElement>('track-select');
 const roomArt=at<HTMLImageElement>('room-art');
-at('cd').style.setProperty('--cover-image',`url("${art}")`);
+at('cd').style.setProperty('--cover-image',`url("${roomArt.src}")`);
 const channelCards=[...document.querySelectorAll<HTMLElement>('[data-channel]')];
 const audio=new Transport(project,display,()=>{
   finishRecording();
