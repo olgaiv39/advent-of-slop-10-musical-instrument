@@ -252,7 +252,7 @@ export class StudioSound {
   hit(h: Hit, when: number, beatSeconds: number) {
     return this.voice(h.track,h.key,h.velocity,when,h.length*beatSeconds);
   }
-  metronome(when:number,down:boolean) {
+  metronome(when:number,down:boolean): Voice {
     const osc=this.ctx.createOscillator(),gain=this.ctx.createGain();
     osc.type='sine';osc.frequency.value=down?1160:830;
     gain.gain.setValueAtTime(.0001,when);
@@ -260,6 +260,16 @@ export class StudioSound {
     gain.gain.exponentialRampToValueAtTime(.0001,when+.072);
     osc.connect(gain).connect(this.click);osc.start(when);osc.stop(when+.08);
     osc.onended=()=>{osc.disconnect();gain.disconnect();};
+    return {
+      end:when+.08,
+      off:(time=this.ctx.currentTime)=>{
+        if(time>=when+.08)return;
+        if(time<when){osc.stop(time);return;}
+        gain.gain.cancelAndHoldAtTime(time);
+        gain.gain.setTargetAtTime(.0001,time,.006);
+        osc.stop(Math.min(when+.08,time+.027));
+      },
+    };
   }
 }
 

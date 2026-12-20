@@ -19,6 +19,7 @@ export class Transport {
   private scanned = 0;
   private pulse = 0;
   private timer = 0;
+  private revision = 0;
   private planned = new Set<Voice>();
   private scheduledPass = new WeakMap<Hit,number>();
   private opening: Promise<StudioSound> | undefined;
@@ -44,8 +45,9 @@ export class Transport {
   }
   async start() {
     if(this.playing)return;
+    const revision=this.revision;
     const audio=await this.open();
-    if(this.playing)return;
+    if(this.playing||revision!==this.revision)return;
     if(this.originBeat>=beatCount(this.project))this.originBeat=0;
     audio.buffers(this.project);
     this.activate();
@@ -63,6 +65,7 @@ export class Transport {
     this.changed();
   }
   private silence(){
+    this.revision++;
     window.clearInterval(this.timer);
     this.timer=0;
     for(const voice of this.planned)voice.off(undefined,true);
@@ -123,7 +126,7 @@ export class Transport {
     while(this.pulse<end){
       if(this.click && this.pulse>=start){
         const at=Math.max(t+.003,this.originTime+(this.pulse-this.originBeat)*this.unit);
-        sound.metronome(at,this.pulse%4===0);
+        this.planned.add(sound.metronome(at,this.pulse%4===0));
       }
       this.pulse++;
     }

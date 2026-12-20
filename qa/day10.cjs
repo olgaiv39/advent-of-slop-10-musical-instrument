@@ -211,7 +211,8 @@ function wav(bytes,expected){
     assert.equal(hit.track,0);
     await page.locator('#track-select').selectOption('0');
     await page.getByRole('checkbox',{name:'Overdub'}).uncheck();
-    await take(page,'d');await project(page,1);
+    await take(page,'d');
+    await page.waitForFunction(([k,key])=>{const p=JSON.parse(localStorage.getItem(k));return p?.hits.length===1&&p.hits[0].key!==key;},[storage,hit.key]);
     const replacement=await page.evaluate(k=>JSON.parse(localStorage.getItem(k)).hits[0],storage);
     assert.notEqual(replacement.key,hit.key);
     await page.getByRole('button',{name:'Clear selected track'}).click();await project(page,0);
