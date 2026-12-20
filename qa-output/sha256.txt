@@ -1,0 +1,2 @@
+66009cd86052aa89fc451119bef909cdfd4c5bf9c14ac3986f4bd0107696a8a1  public/preview.png
+8438aadc20b1888e9210d107d83454f53803eeefa7a0009f7f136a0f16e9a4cf  qa-output/album.png
