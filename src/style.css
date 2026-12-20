@@ -147,14 +147,14 @@ dialog > p { font-size:.76rem; color:#cdc2ac; }
 .insert p { font: 400 clamp(26px,5vw,41px)/.92 var(--serif); letter-spacing:-.065em; margin:9px 0 0; }
 .tray {
   position:relative; display:grid; place-items:center; min-width:0; border-inline-start:6px ridge #9996849c;
-  background:radial-gradient(closest-side,#63645b 93%,#282a27 97%,transparent 100%),linear-gradient(150deg,#30322d,#53544a);
+  background:radial-gradient(circle closest-side,#63645b 93%,#282a27 97%,transparent 100%) center / min(156px,100%) 156px no-repeat,linear-gradient(150deg,#30322d,#53544a);
 }
 .tray::before {
   content:''; position:absolute; left:50%; top:50%; width:18px; aspect-ratio:1; border-radius:50%; transform:translate(-50%,-50%);
   background:radial-gradient(circle,#292c26 21%,#777b72 24% 31%,transparent 34%),repeating-conic-gradient(#282b27 0deg 20deg,#acada4 23deg 37deg,#66685d 39deg 60deg);
   box-shadow:0 0 0 2px #252622;
 }
-.cdr { width:min(145px,94%); aspect-ratio:1; position:relative; isolation:isolate; display:grid; align-content:start; justify-items:center; padding-top:16%; color:#202622; }
+.cdr { width:min(145px,94%); aspect-ratio:1; position:relative; isolation:isolate; display:grid; grid-template-rows:20% repeat(3,auto); align-content:start; justify-items:center; color:#202622; }
 .cdr::before {
   content:''; position:absolute; inset:0; z-index:-1; border-radius:50%; border:1px solid #f1eacfaf;
   background:
@@ -167,12 +167,14 @@ dialog > p { font-size:.76rem; color:#cdc2ac; }
   mask:radial-gradient(circle closest-side,transparent 12%,#fff 13%);
   box-shadow:inset 0 0 7px #f8f3d996;
 }
-.cdr p {
+.cdr small,.cdr p {
   margin:0; padding-inline:2px; max-width:78%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
   font:italic 650 .74rem/1.2 'Segoe Print','Bradley Hand','Chalkboard SE','Comic Sans MS',system-ui,sans-serif;
   letter-spacing:.01em; text-shadow:0 0 .45px #242b26; transform:rotate(-8deg) skewX(-5deg);
 }
-.cdr #written-artist { font-size:.65rem; transform:rotate(-6deg) skewX(-7deg); }
+.cdr small { grid-row:2; font-size:.55rem; transform:rotate(-6deg); }
+#written { grid-row:3; }
+#written-artist { grid-row:4; font-size:.65rem; transform:rotate(-6deg) skewX(-7deg); }
 .credits { display:grid; gap:5px; margin-bottom:8px; }
 .credits label { font-size:.68rem; color:#e5d4b8; }
 .credits small { color:#b6ad98; }

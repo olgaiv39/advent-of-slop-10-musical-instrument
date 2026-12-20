@@ -102,7 +102,7 @@ root.innerHTML=`
   <form method="dialog" class="close"><button type="submit" class="small" aria-label="Close CD export">×</button></form>
   <div class="jewel">
     <div class="insert"><span>Warszawa · 00:17</span><p>December,<br><em>2000</em></p></div>
-    <div class="tray"><div class="cdr"><p id="written">Track 01 — Untitled</p><p id="written-artist"></p></div></div>
+    <div class="tray"><div class="cdr"><small>Track 01</small><p id="written">Untitled</p><p id="written-artist"></p></div></div>
   </div>
   <h2 id="cd-title">Burn a CD</h2>
   <div class="credits">
@@ -297,7 +297,7 @@ function printAudio(p: Project) {
   return render;
 }
 function lettering(){
-  at('written').textContent='Track 01 — '+(project.title.trim()||'Untitled');
+  at('written').textContent=project.title.trim()||'Untitled';
   at('written-artist').textContent=project.artist.trim();
 }
 function openCD(){
