@@ -4,7 +4,7 @@ import type { Hit, Project, Track } from './music';
 const rate = 24000;
 const tau = Math.PI * 2;
 const hz = (note: number) => 440 * 2 ** ((note - 69) / 12);
-const release = [.52, .69, .28, 1.18, .09, 1.08] as const;
+const release = [.60, .74, .28, 1.18, .09, 1.08] as const;
 const level = [.74, .55, .81, .47, .77, .48] as const;
 const lane = [-.12,.22,.0,-.09,.04,.17] as const;
 
@@ -26,10 +26,14 @@ function sample(track: Track, key: number): Sample {
   const duration=[4.4,3.8,2.1,4.6,part===42?.27:part===38?.42:.57,part===50?6.6:8.0][track]!;
   const samples=new Float32Array(Math.round(rate*duration));
   const root=[57,55,45,57,0,0][track]!;
-  const reference=hz(root);
+  const delay=new Float32Array(Math.round(rate/hz(55)));
+  const reference=track===1?rate/(delay.length-.43):hz(root);
   let dark=0, smooth=0, thin=0, delayCursor=0;
-  const delay=new Float32Array(Math.max(2,Math.round(rate/hz(55))));
-  for(let i=0;i<delay.length;i++)delay[i]=rand()*.83;
+  for(let i=0,pick=0;i<delay.length;i++){
+    pick+=.48*(rand()-pick);
+    delay[i]=pick*.83;
+  }
+  const pianoPartials=[.48,.23,.14,.065,.037,.018,.010,.006,.003];
   for(let i=0;i<samples.length;i++){
     const t=i/rate, angle=t*tau*reference;
     const random=rand();
@@ -38,14 +42,14 @@ function sample(track: Track, key: number): Sample {
     let wave=0;
     switch(track){
       case 0: {
-        const gains=[.45,.24,.15,.077,.053,.025,.015,.011,.006];
-        for(let n=1;n<=gains.length;n++){
+        for(let n=1;n<=pianoPartials.length;n++){
           const phi=angle*n*(1+n*n*.00017)+n*.16;
-          const decay=Math.exp(-t*(.86+n*.33+n*n*.087));
-          const resonance=.76+.24*Math.cos(t*(2.1+n*.97)+n*.3);
-          wave+=gains[n-1]!*Math.sin(phi)*decay*resonance;
+          const decay=Math.exp(-t*(.70+n*.29+n*n*.13));
+          // A slightly detuned companion string adds slow beating.
+          const strings=.77*Math.sin(phi)+.23*Math.sin(phi+t*tau*n*.36+.41);
+          wave+=pianoPartials[n-1]!*strings*decay;
         }
-        wave=(wave+.11*dark*Math.exp(-t*47)+.067*random*Math.exp(-t*119))*Math.min(1,t*480);
+        wave=(wave+.095*dark*Math.exp(-t*52)+.025*smooth*Math.exp(-t*105))*(1-Math.exp(-t*310));
         break;
       }
       case 1: {
@@ -53,10 +57,11 @@ function sample(track: Track, key: number): Sample {
         thin+=.024*(a-thin);
         delay[delayCursor]=(.57*a+.43*b)*.99855+Math.sin(angle)*.00014;
         delayCursor=(delayCursor+1)%delay.length;
-        const body=Math.sin(angle)*(.19+.13*Math.exp(-t*1.1))
-          +Math.sin(angle*2.002)*.073*Math.exp(-t*1.5)
-          +Math.sin(angle*3.003)*.036*Math.exp(-t*2.3);
-        wave=Math.tanh((a*.44-thin*.13+body*.80)*1.17)*.72*Math.min(1,t*180);
+        const body=Math.sin(angle)*(.16+.13*Math.exp(-t*1.35))
+          +Math.sin(angle*2+.16)*.082*Math.exp(-t*1.7)
+          +Math.sin(angle*3+.25)*.025*Math.exp(-t*2.9);
+        const pick=.046*smooth*Math.exp(-t*120);
+        wave=Math.tanh((a*.58-thin*.20+body*.88+pick)*1.10)*.75*(1-Math.exp(-t*240));
         break;
       }
       case 2: {
@@ -112,7 +117,7 @@ function sample(track: Track, key: number): Sample {
     }
     loop[0]+=overlap/rate;
   }
-  const result={samples,reference:track===1?rate/delay.length:reference,loop};
+  const result={samples,reference,loop};
   library.set(id,result);
   return result;
 }
@@ -166,19 +171,19 @@ export class StudioSound {
     dark.connect(echoLevel).connect(this.master);
     for(let i=0;i<6;i++) {
       const input=ctx.createGain();this.inputs.push(input);
-      const filter=ctx.createBiquadFilter();filter.type='lowpass';filter.frequency.value=[8400,5320,1240,5090,9820,2280][i]!;
+      const filter=ctx.createBiquadFilter();filter.type='lowpass';filter.frequency.value=[6400,4320,1240,5090,9820,2280][i]!;
       const low=ctx.createBiquadFilter();low.type='highpass';low.frequency.value=i===2?31:i===5?53:29;
       const panner=ctx.createStereoPanner();panner.pan.value=lane[i as Track];
       input.connect(low).connect(filter).connect(panner).connect(this.master);
       if(meters){const a=ctx.createAnalyser();a.fftSize=128;filter.connect(a);this.analyzers.push(a);}
-      const send=ctx.createGain();send.gain.value=[.36,.27,.11,.44,.17,.28][i]!;
+      const send=ctx.createGain();send.gain.value=[.40,.31,.11,.44,.17,.28][i]!;
       panner.connect(send).connect(convolution);
       if(i===1){
         const chorus=ctx.createDelay(.05);chorus.delayTime.value=.017;
         const vibrato=ctx.createOscillator(), detune=ctx.createGain();
         vibrato.frequency.value=.68;detune.gain.value=.0027;
         vibrato.connect(detune).connect(chorus.delayTime);vibrato.start();
-        const wet=ctx.createGain();wet.gain.value=.27;
+        const wet=ctx.createGain();wet.gain.value=.23;
         filter.connect(chorus).connect(wet).connect(this.master);
         filter.connect(echo);
       }
@@ -221,7 +226,7 @@ export class StudioSound {
     if(track<4)source.playbackRate.value=hz(key)/model.reference;
     if(model.loop){source.loop=true;[source.loopStart,source.loopEnd]=model.loop;}
     source.connect(gain).connect(this.inputs[track]!);
-    const attack=[.007,.010,.014,.44,.003,.48][track]!;
+    const attack=[.006,.008,.014,.44,.003,.48][track]!;
     const amplitude=velocity*level[track];
     gain.gain.setValueAtTime(0,when);
     gain.gain.linearRampToValueAtTime(amplitude,when+attack);

@@ -174,6 +174,7 @@ function wav(bytes,expected){
         await page.locator('#song-title').fill('Coming Home');
         await page.locator('#artist').fill('Window Sessions');
         await page.locator('#dedication').fill('For the quiet hours.');
+        if(capture)await page.locator('#cd').screenshot({path:'qa-output/cd-polish.jpg',type:'jpeg',quality:94});
         const print=await exportFile(page,'#cover');
         assert.equal(print.file.suggestedFilename(),'coming-home-cover.png');
         assert.deepEqual(dim(print.bytes),[2400,2400]);
@@ -242,6 +243,17 @@ function wav(bytes,expected){
     await mobile.waitForFunction(()=>window.contexts[0]?.state==='running');
     await mobile.locator('#mixer summary').tap();
     assert.equal(await mobile.locator('#mixer').evaluate(el=>el.open),true);
+    await mobile.getByRole('button',{name:'Record',exact:true}).tap();
+    await mobile.waitForFunction(()=>document.querySelector('#record').getAttribute('aria-pressed')==='true');
+    await mobile.locator('button[data-note="57"]').tap();
+    await mobile.getByRole('button',{name:'Record',exact:true}).tap();
+    await project(mobile,1);
+    await mobile.getByRole('button',{name:'Burn a CD'}).tap();
+    const card=mobile.locator('#cd');
+    await card.waitFor();
+    assert.equal(await card.evaluate(node=>node.scrollWidth<=node.clientWidth),true);
+    if(capture)await card.screenshot({path:'qa-output/cd-mobile-polish.jpg',type:'jpeg',quality:92});
+    await mobile.getByRole('button',{name:'Close CD export'}).tap();
     await mobile.setViewportSize({width:844,height:390});
     await frame(mobile);
     if(!capture){

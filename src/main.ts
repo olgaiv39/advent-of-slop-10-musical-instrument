@@ -102,7 +102,7 @@ root.innerHTML=`
   <form method="dialog" class="close"><button type="submit" class="small" aria-label="Close CD export">×</button></form>
   <div class="jewel">
     <div class="insert"><span>Warszawa · 00:17</span><p>December,<br><em>2000</em></p></div>
-    <div class="cdr"><p id="written">Track 01 — Untitled</p><p id="written-artist"></p><i></i></div>
+    <div class="tray"><div class="cdr"><p id="written">Track 01 — Untitled</p><p id="written-artist"></p></div></div>
   </div>
   <h2 id="cd-title">Burn a CD</h2>
   <div class="credits">
