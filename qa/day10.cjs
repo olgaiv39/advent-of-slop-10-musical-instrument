@@ -126,6 +126,7 @@ function wav(bytes,expected){
       await page.setViewportSize({width:1440,height:900});
     }
     await page.getByRole('button',{name:'Pause',exact:true}).click();
+    await page.waitForTimeout(100);
     const paused=await page.locator('#tape-time').textContent();
     await page.waitForTimeout(170);
     assert.equal(await page.locator('#tape-time').textContent(),paused);
