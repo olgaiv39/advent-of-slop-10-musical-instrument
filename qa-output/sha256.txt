@@ -1,2 +1,2 @@
-5120abd75535ab7a89e872ba2b04330fa885a392d923a356fe17cb43b5df6aef  public/preview.png
+8bd2a3ed32cb4cafc476e725387018f1bb649ca08b173414e123f5203e6a2af0  public/preview.png
 cf6588bb367804835c9ccf5ca80cc2fd2ef07ee4b2708302594b3f3c02d7dc49  qa-output/album.png
