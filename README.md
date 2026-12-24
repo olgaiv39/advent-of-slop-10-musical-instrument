@@ -22,3 +22,7 @@ pnpm build
 - The master room illustration is saved in `public/art/warsaw.webp`. OpenAI's built-in image generation used a prompt for a film-grain, turn-of-the-millennium Warsaw apartment seen from a musician's desk, with a red-and-yellow tram, wet winter streets, Soviet-era concrete blocks, a CRT, cassette equipment, and tungsten light.
 - All four arrangements and all six sounds are original. One procedural sample bank supplies struck strings, plucked strings, bass, ensemble strings, drums, and winter sound. Live and offline renders share their filters, chorus, echo, convolution reverb, mixer, and limiter. The interface and cover use system fonts.
 - Built with OpenAI GPT-6 using Codex and OpenAI ImageGen for the single illustration. The exact image model version and token usage were unavailable.
+
+## Docker
+
+Run `docker compose up --build` to serve the production build locally. See the [Docker guide](docs/docker.md) for the port, development and validation commands.
