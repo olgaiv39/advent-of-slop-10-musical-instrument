@@ -1,16 +1,16 @@
 name: Verify the December recording studio
 on:
-  push:
-    branches: [day10-validation]
-    paths: [src/**, tests/**, index.html, public/art/**, .github/workflows/day10-qa.yml, qa/day10.cjs]
+  workflow_dispatch:
 permissions:
-  contents: write
+  contents: read
 jobs:
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
@@ -42,11 +42,6 @@ jobs:
           mkdir -p qa-output/parts
           split -b 400000 -d -a 3 public/preview.png qa-output/parts/preview-
           sha256sum public/preview.png qa-output/album.png > qa-output/sha256.txt
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add public/preview.png qa-output/*.jpg qa-output/album.png qa-output/parts qa-output/sha256.txt
-          git commit -m 'Capture the winter studio and album cover'
-          git push origin HEAD:day10-validation
       - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f
         if: always()
         with:
