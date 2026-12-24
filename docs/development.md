@@ -9,7 +9,7 @@ Use Node from `.nvmrc` and pnpm from `package.json` (pnpm@11.5.2). Install depen
 - The runtime and build checks run through CI.
 
 CI validates the compiled HTML, repository-relative entry assets, Advent badge and social preview. Browser checks use Playwright 1.58.2 and the hosted Ubuntu Chrome build (the runner version is logged) at the GitHub Pages repository subpath. Browser checks cover 1440 × 900 and 390 × 844.
-- `PLAY_URL="$url" node qa/day10.cjs`
+- `PLAY_URL="$url" PAGES_SITE_URL="https://olgaiv39.github.io/$name/" node qa/day10.cjs`
 
 To run the smoke test locally, install `playwright@1.58.2` with npm in a temporary directory, run its `playwright install chromium`, and set `NODE_PATH` to that directory’s `node_modules`. Build the site, copy `dist` into a directory named `advent-of-slop-10-musical-instrument` under the HTTP server root, and run `node scripts/ci-browser.cjs http://127.0.0.1:4173/advent-of-slop-10-musical-instrument/`. Set `VITE_SITE_URL` to the canonical Pages URL when building for release.
 

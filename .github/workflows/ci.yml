@@ -67,7 +67,7 @@ jobs:
           curl --retry 5 --retry-connrefused --retry-delay 1 -fsS "$url" -o /dev/null
           node scripts/verify-site.mjs served "$url" "$GITHUB_SHA"
           node scripts/ci-browser.cjs "$url"
-          PLAY_URL="$url" node qa/day10.cjs
+          PLAY_URL="$url" PAGES_SITE_URL="https://olgaiv39.github.io/$name/" node qa/day10.cjs
       - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7
         if: always() && hashFiles('qa-output/**') != ''
         with:

@@ -259,8 +259,8 @@ function wav(bytes,expected){
     await frame(mobile);
     if(!capture){
       const og=await mobile.locator('meta[property="og:image"]').getAttribute('content');
-      assert.equal(og,url+'preview.png');
-      const image=await mobile.request.get(og);assert.ok(image.ok());
+      assert.equal(og, new URL('preview.png', process.env.PAGES_SITE_URL || url).href);
+      const image=await mobile.request.get(new URL('preview.png', url).href);assert.ok(image.ok());
       assert.deepEqual(dim(await image.body()),[1200,630]);
     }
     await mobile.close();
