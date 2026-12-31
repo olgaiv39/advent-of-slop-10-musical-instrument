@@ -153,3 +153,40 @@ test('V1 validation, quarter-beat rounding and minute carry', () => {
   assert.deepEqual([59.94,59.95,41*60/41.02,60.04,60.06].map(tapeTime),
     ['00:59.9','01:00.0','01:00.0','01:00.0','01:00.1']);
 });
+
+test('notes distinguish elapsed and short lead from an exact lead in the audio clock', () => {
+  const edge=3.57, onset=edge+.005;
+  const ulps=Number.EPSILON*edge;
+  const cases=[
+    [onset+.0001,false,'expired'],
+    [onset,false,'exactly now'],
+    [edge+.000001,false,'just below 5 ms'],
+    [edge+ulps,false,'floating point below the boundary'],
+    [edge,true,'exact guard expression'],
+    [edge-ulps,true,'floating point above the boundary'],
+    [edge-.000001,true,'just above 5 ms'],
+  ];
+  for (const [time,accepted,label] of cases){
+    const f=fixture(60,[note(onset-3.075)]);
+    f.transport.startReady();
+    f.run(time-3);
+    assert.equal(f.events.length,Number(accepted),label);
+    if(accepted)assert.equal(f.events[0].at,onset,label);
+    f.transport.stop();
+  }
+});
+
+test('loop beat zero retains the note lead and metronome uses its separate lead', () => {
+  const wrap=19.075;
+  for (const [gap,notes,clicks] of [[.005001,2,2],[.005,2,2],[.004999,1,2],[.003,1,2],[.002999,1,1],[0,1,1]]){
+    const f=fixture(60,[note(0)]);
+    f.transport.click=true;
+    f.transport.startReady();
+    f.run(wrap-gap-3);
+    assert.equal(f.events.length,notes,'note lead around wrap '+gap);
+    assert.equal(f.clicks.length,clicks,'click lead around wrap '+gap);
+    if(notes===2)assert.equal(f.events[1].at,wrap);
+    if(clicks===2)assert.equal(f.clicks[1].at,wrap);
+    f.transport.stop();
+  }
+});

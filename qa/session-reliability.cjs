@@ -11,7 +11,7 @@ const fixture = (changes={}) => ({
 });
 
 function install({key,seed,options}) {
-  if(seed!==undefined && !sessionStorage.getItem('seeded')){
+  if(seed && !sessionStorage.getItem('seeded')){
     localStorage.setItem(key,JSON.stringify(seed));
     sessionStorage.setItem('seeded','1');
   }
@@ -73,6 +73,19 @@ function install({key,seed,options}) {
       return undefined;
     };
   }
+  if(options.holdSave){
+    const schedule=window.setTimeout, cancel=window.clearTimeout, held=new Map();
+    let next=1000000;
+    window.setTimeout=function(fn,delay,...args){
+      if(delay!==150)return schedule.call(this,fn,delay,...args);
+      const id=++next;
+      held.set(id,()=>fn(...args));
+      return id;
+    };
+    window.clearTimeout=function(id){
+      if(!held.delete(id))return cancel.call(this,id);
+    };
+  }
   const text=File.prototype.text;
   File.prototype.text=function(){
     const value=text.call(this);
@@ -96,6 +109,14 @@ const importProject = (page,name,project)=>page.locator('#import').setInputFiles
   name,mimeType:'application/json',buffer:Buffer.from(JSON.stringify(project)),
 });
 const notice = page => page.locator('#storage-status');
+
+async function take(page,key='a'){
+  await page.locator('#record').click();
+  await waitPressed(page,'#record',true);
+  await page.keyboard.press(key);
+  await page.locator('#record').click();
+  await waitPressed(page,'#record',false);
+}
 
 async function main(){
   const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||undefined,args:['--mute-audio']});
@@ -148,7 +169,7 @@ async function main(){
       assert(await page.locator('#session-recovery').isHidden());
       await page.reload();
       assert.equal(await page.locator('#master-value').textContent(),'47%');
-    },{options:{write:true}});
+    },{options:{write:true,holdSave:true}});
 
     await scenario('shared-tabs',async(page,context)=>{
       const sibling=await context.newPage();
@@ -322,6 +343,151 @@ async function main(){
       await page.evaluate(()=>{delete document.hidden;document.dispatchEvent(new Event('visibilitychange'));});
       assert.equal(await pressed(page,'#play'),'false');
     },{viewport:{width:390,height:844}});
+
+    await scenario('compose-first-use-touch',async page=>{
+      await page.locator('#compose').tap();
+      assert.equal(await page.locator('#tape-title').textContent(),'Untitled');
+      await saveNow(page);
+      assert.equal((await read(page)).hits.length,0);
+      const first=await raw(page);
+      await page.locator('#compose').tap();await saveNow(page);
+      assert.equal(await raw(page),first);
+    },{seed:null,viewport:{width:390,height:844}});
+
+    await scenario('compose-keeps-recordings',async page=>{
+      await take(page);await page.locator('#stop').click();
+      await page.waitForFunction(k=>JSON.parse(localStorage.getItem(k))?.hits.length>0,key);
+      const overdub=await read(page);
+      assert(overdub.hits.length>1);
+      await page.locator('#overdub').uncheck();
+      await take(page,'s');await page.locator('#stop').click();await saveNow(page);
+      const replacement=await read(page);
+      assert.notDeepEqual(replacement.hits,overdub.hits);
+      await page.locator('#compose').press('Enter');
+      await page.locator('#compose').click();await saveNow(page);
+      assert.deepEqual(await read(page),replacement);
+      assert.equal(await page.locator('#tape-title').textContent(),replacement.title);
+      assert(await page.locator('#undo').isEnabled());
+      await page.locator('#undo').click();await saveNow(page);
+      assert.deepEqual(await read(page),overdub);
+      await page.reload();
+      assert.equal(await page.locator('#tape-title').textContent(),overdub.title);
+      await page.locator('#compose').click();await saveNow(page);
+      assert.deepEqual(await read(page),overdub);
+    },{seed:null});
+
+    await scenario('compose-keeps-pending-edits',async page=>{
+      await setMaster(page,.47);
+      await page.locator('#tempo').fill('126');
+      await page.locator('#tempo').press('Tab');
+      page.once('dialog',dialog=>dialog.accept());
+      await page.locator('#bars').selectOption('8');
+      await page.locator('#burn').click();
+      await page.locator('#song-title').fill('Synthetic owner title');
+      await page.locator('#artist').fill('Synthetic credit');
+      await page.locator('#dedication').fill('Synthetic note');
+      await page.getByRole('button',{name:'Close CD export'}).click();
+      assert.equal(await raw(page),null);
+      await page.locator('#compose').click();await saveNow(page);
+      const restored=await read(page);
+      assert.deepEqual([restored.title,restored.artist,restored.dedication,restored.tempo,restored.bars,restored.master],
+        ['Synthetic owner title','Synthetic credit','Synthetic note',126,8,.47]);
+      assert(restored.hits.length>1);
+    },{seed:null,options:{holdSave:true}});
+
+    await scenario('compose-keeps-unsaved-and-recovered-work',async page=>{
+      await setMaster(page,.71);await saveNow(page);
+      assert.equal((await read(page)).master,.55);
+      await page.locator('#compose').click();
+      assert.equal(await page.locator('#master-value').textContent(),'71%');
+      await page.locator('#review-save').click();
+      page.once('dialog',dialog=>dialog.accept());
+      await page.locator('#load-save').click();
+      await page.locator('#compose').click();
+      assert.equal(await page.locator('#tape-title').textContent(),fixture().title);
+      assert.equal(await page.locator('#master-value').textContent(),'55%');
+    },{options:{read:true,write:true}});
+
+    await scenario('compose-keeps-edit-after-write-denial',async page=>{
+      await setMaster(page,.72);await saveNow(page);
+      assert.match(await notice(page).textContent(),/could not be saved/);
+      assert.equal(await raw(page),null);
+      const title=await page.locator('#tape-title').textContent();
+      await page.locator('#compose').click();
+      assert.equal(await page.locator('#tape-title').textContent(),title);
+      assert.equal(await page.locator('#master-value').textContent(),'72%');
+      await page.evaluate(()=>{control.writeFailure=false;});
+      await page.locator('#retry-save').click();
+      assert.equal((await read(page)).master,.72);
+      assert((await read(page)).hits.length>0);
+    },{seed:null,options:{write:true,holdSave:true}});
+
+    await scenario('compose-keeps-pending-recording',async page=>{
+      await page.locator('#record').click();
+      await page.waitForFunction(()=>!!control.resume);
+      const title=await page.locator('#tape-title').textContent();
+      await page.locator('#compose').click();
+      assert.equal(await page.locator('#tape-title').textContent(),title);
+      await page.evaluate(()=>control.resume());
+      await waitPressed(page,'#record',true);
+      await page.keyboard.press('a');
+      await page.locator('#stop').click();await saveNow(page);
+      const session=await read(page);
+      assert.equal(session.title,title);
+      assert(session.hits.length>1);
+    },{seed:null,options:{resume:true}});
+
+    await scenario('take-save-feedback',async page=>{
+      await take(page);
+      assert.equal(await page.locator('#status').textContent(),'Take complete.');
+      await saveNow(page);
+      assert.equal(await page.locator('#status').textContent(),'Take complete.');
+      assert.match(await notice(page).textContent(),/could not be saved/);
+      assert.equal((await read(page)).hits.length,0);
+      await page.evaluate(()=>{control.writeFailure=false;});
+      await page.locator('#retry-save').click();
+      assert.equal((await read(page)).hits.length,1);
+      assert.equal(await page.locator('#status').textContent(),'Take saved.');
+    },{seed:fixture({hits:[]}),options:{write:true,holdSave:true}});
+
+    await scenario('newer-edit-clears-take-feedback-ownership',async page=>{
+      await take(page);await saveNow(page);
+      assert.match(await notice(page).textContent(),/could not be saved/);
+      await setMaster(page,.51);
+      await page.evaluate(()=>{control.writeFailure=false;});
+      await page.locator('#retry-save').click();
+      const session=await read(page);
+      assert.equal(session.hits.length,1);
+      assert.equal(session.master,.51);
+      assert.equal(await page.locator('#status').textContent(),'Take complete.');
+    },{seed:fixture({hits:[]}),options:{write:true,holdSave:true}});
+
+    await scenario('blocked-and-stale-take-feedback',async(page,context)=>{
+      await take(page);await saveNow(page);
+      assert.equal(await page.locator('#status').textContent(),'Take complete.');
+      assert.equal((await read(page)).hits.length,0);
+      assert.match(await notice(page).textContent(),/Automatic saving is paused/);
+      await page.locator('#stop').click();
+      await importProject(page,'new.json',fixture({title:'Different project'}));
+      await page.locator('#tape-title').getByText('Different project',{exact:true}).waitFor();
+      await page.locator('#review-save').click();
+      page.once('dialog',dialog=>dialog.accept());
+      await page.locator('#replace-save').click();
+      assert.equal(await page.locator('#status').textContent(),'Current session saved.');
+      const sibling=await context.newPage();await sibling.goto(url);
+      assert.equal((await read(sibling)).title,'Different project');
+    },{seed:fixture({hits:[]}),options:{read:true,holdSave:true}});
+
+    await scenario('hero-plays-empty-session-without-replacement',async page=>{
+      await page.locator('#clear-track').click();await saveNow(page);
+      const before=await raw(page);
+      assert.equal((await read(page)).hits.length,0);
+      await page.locator('#demo').click();
+      await waitPressed(page,'#play',true);
+      await page.locator('#stop').click();await saveNow(page);
+      assert.equal(await raw(page),before);
+      assert.equal(await page.locator('#tape-title').textContent(),fixture().title);
+    });
 
     assert(checks>0, 'At least one scenario ran');
     console.log(`${checks} session reliability scenarios passed in Chromium ${browser.version()}`);

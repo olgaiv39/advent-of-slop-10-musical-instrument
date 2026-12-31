@@ -188,6 +188,7 @@ function persist() {
   showStorage();
 }
 function protectSession() {
+  if(!pristineStarter)return;
   pristineStarter=false;
   at('demo-label').textContent='Play session';
 }
