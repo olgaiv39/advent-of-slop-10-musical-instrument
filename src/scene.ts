@@ -1,4 +1,4 @@
-import type { Project } from './music';
+import type { Project } from './music.ts';
 
 const clockAt=Date.now();
 const rand=(i:number)=>((i*73.383+.29)%1+1)%1;
