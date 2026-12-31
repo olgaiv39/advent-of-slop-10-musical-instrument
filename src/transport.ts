@@ -1,11 +1,13 @@
-import { StudioSound } from './audio';
-import type { Voice } from './audio';
-import { beatCount, mod, secondsPerBeat } from './music';
-import type { Hit, Project } from './music';
+import { StudioSound } from './audio.ts';
+import type { Voice } from './audio.ts';
+import { beatCount, mod, secondsPerBeat } from './music.ts';
+import type { Hit, Project } from './music.ts';
 
 const lookAhead = .145;
 const interval = 24;
 const lead = .075;
+const noteLead = .005;
+const clickLead = .003;
 
 export class Transport {
   context: AudioContext | undefined;
@@ -22,16 +24,26 @@ export class Transport {
   private revision = 0;
   private planned = new Set<Voice>();
   private scheduledPass = new WeakMap<Hit,number>();
-  private opening: Promise<StudioSound> | undefined;
-  constructor(public project: Project, private changed: () => void, private finished: () => void) {}
+  private opening: Promise<void> | undefined;
+  project: Project;
+  private changed: () => void;
+  private finished: () => void;
+
+  constructor(project: Project, changed: () => void, finished: () => void) {
+    this.project=project;
+    this.changed=changed;
+    this.finished=finished;
+  }
 
   async open() {
     if(this.opening)return this.opening;
     this.opening=(async()=>{
+      if(this.context?.state==='closed'){
+        this.sound=undefined;
+        this.context=undefined;
+      }
       this.context??=new AudioContext({latencyHint:'interactive'});
       if(this.context.state!=='running')await this.context.resume();
-      this.sound??=new StudioSound(this.context,this.project);
-      return this.sound;
     })();
     try {return await this.opening;} finally {this.opening=undefined;}
   }
@@ -43,25 +55,44 @@ export class Transport {
     const time=this.absolute, beats=beatCount(this.project);
     return this.loop && this.playing ? mod(time,beats) : Math.min(time,beats);
   }
+  readySound() {
+    const context=this.context;
+    if(!context||context.state!=='running')throw new Error('Audio is not ready');
+    return this.sound??=new StudioSound(context,this.project);
+  }
   async start() {
+    if(this.playing && this.context?.state==='closed')this.pause();
     if(this.playing)return;
     const revision=this.revision;
-    const audio=await this.open();
+    try {await this.open();}
+    catch(error) {
+      if(revision===this.revision)throw error;
+      return;
+    }
     if(this.playing||revision!==this.revision)return;
-    if(this.originBeat>=beatCount(this.project))this.originBeat=0;
-    audio.buffers(this.project);
+    this.startReady();
+  }
+  startReady() {
+    if(this.playing)return;
+    this.readySound().buffers(this.project);
     this.activate();
   }
   private activate() {
     const ctx=this.context;
     if(!ctx)return;
     this.unit=secondsPerBeat(this.project);
+    if(this.originBeat>=beatCount(this.project))this.originBeat=0;
     this.originTime=ctx.currentTime+lead;
     this.scanned=this.originBeat;
     this.pulse=Math.ceil(this.originBeat-.00001);
     this.playing=true;
-    this.schedule();
-    this.timer=window.setInterval(()=>this.schedule(),interval);
+    try {
+      this.schedule();
+      this.timer=window.setInterval(()=>this.schedule(),interval);
+    } catch(error) {
+      this.silence();
+      throw error;
+    }
     this.changed();
   }
   private silence(){
@@ -114,22 +145,24 @@ export class Transport {
     }
     const ahead = this.originBeat+(t+lookAhead-this.originTime)/this.unit;
     if(ahead<=this.scanned)return;
-    const start=Math.max(this.scanned,now-.16/this.unit);
+    // A missed note cannot be submitted on its original timestamp. Skip it
+    // instead of moving several distinct notes onto the same recovery instant.
+    const start=Math.max(this.scanned,now);
     const end=this.loop?ahead:Math.min(ahead,beats);
     const first=this.loop?Math.floor(start/beats):0, last=this.loop?Math.floor(end/beats):0;
     for(let n=first;n<=last;n++)for(const hit of project.hits){
       const beat=n*beats+hit.beat;
       if(beat<start||beat>=end||this.scheduledPass.get(hit)===n)continue;
-      const at=Math.max(t+.005,this.originTime+(beat-this.originBeat)*this.unit);
-      this.planned.add(sound.hit(hit,at,this.unit));
+      const at=this.originTime+(beat-this.originBeat)*this.unit;
+      if(at>=t+noteLead)this.planned.add(sound.hit(hit,at,this.unit));
     }
-    while(this.pulse<end){
-      if(this.click && this.pulse>=start){
-        const at=Math.max(t+.003,this.originTime+(this.pulse-this.originBeat)*this.unit);
-        this.planned.add(sound.metronome(at,this.pulse%4===0));
+    if(this.click){
+      for(let pulse=Math.max(this.pulse,Math.ceil(start));pulse<end;pulse++){
+        const at=this.originTime+(pulse-this.originBeat)*this.unit;
+        if(at>=t+clickLead)this.planned.add(sound.metronome(at,pulse%4===0));
       }
-      this.pulse++;
     }
+    this.pulse=Math.ceil(end);
     for(const voice of this.planned)if(voice.end<t)this.planned.delete(voice);
     this.scanned=end;
   }

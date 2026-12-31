@@ -133,6 +133,9 @@ select, input[type='number'], input[type='text'] { border: 1px solid #dcd0b83c; 
 .help summary,.file-label { color:#ebd4a9; font-size:.76rem; text-decoration:underline; text-underline-offset:2px; cursor:pointer; padding:3px 0; display:inline-block; }
 .help p { color:#e0d6c3; max-width:73ch; font-size:.79rem; line-height:1.55; margin:2px 0 0; }
 #status { color:#decda4; font-size:.69rem; }
+.session-recovery { color:#decda4; padding:6px 10px 9px; border-top:1px solid #d4cbad20; }
+.session-recovery p { margin:0 0 5px; font-size:.76rem; overflow-wrap:anywhere; }
+.session-recovery button { margin:2px 3px 2px 0; }
 .screen-reader { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
 dialog { border:1px solid #bcaa83; width:min(490px,calc(100% - 24px)); max-height:calc(100dvh - 26px); overflow:auto; background:#262622; color:var(--paper); padding:14px; }
 dialog::backdrop { background:#0b0c0dc4; }

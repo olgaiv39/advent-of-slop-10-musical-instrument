@@ -1,5 +1,5 @@
-import { beatCount, playedKey, secondsPerBeat } from './music';
-import type { Hit, Project, Track } from './music';
+import { beatCount, playedKey, secondsPerBeat } from './music.ts';
+import type { Hit, Project, Track } from './music.ts';
 
 const rate = 24000;
 const tau = Math.PI * 2;
@@ -150,7 +150,10 @@ export class StudioSound {
   private analyzers: AnalyserNode[]=[];
   private timeData=new Float32Array(128);
   private click: GainNode;
-  constructor(readonly ctx: BaseAudioContext, project: Project, meters = true) {
+  readonly ctx: BaseAudioContext;
+
+  constructor(ctx: BaseAudioContext, project: Project, meters = true) {
+    this.ctx=ctx;
     this.master=ctx.createGain();
     const compression=ctx.createDynamicsCompressor();
     compression.threshold.value=-16;compression.knee.value=19;compression.ratio.value=3.7;
@@ -231,7 +234,6 @@ export class StudioSound {
     gain.gain.setValueAtTime(0,when);
     gain.gain.linearRampToValueAtTime(amplitude,when+attack);
     if(track===3)gain.gain.setTargetAtTime(amplitude*.76,when+attack,.60);
-    source.start(when);
     let ending=Infinity, stopped=false;
     const voice: Voice = {
       get end(){return ending;},
@@ -249,10 +251,21 @@ export class StudioSound {
         source.stop(ending+.014);
       },
     };
-    source.onended=()=>{source.disconnect();gain.disconnect();ending=ctx.currentTime;};
-    if(duration!==undefined)voice.off(when+Math.max(.035,duration));
-    else if(!model.loop)ending=when+buffer.duration/Math.max(.1,source.playbackRate.value);
-    return voice;
+    const disconnect=()=>{source.disconnect();gain.disconnect();ending=ctx.currentTime;};
+    source.onended=disconnect;
+    let started=false;
+    try {
+      source.start(when);
+      started=true;
+      if(duration!==undefined)voice.off(when+Math.max(.035,duration));
+      else if(!model.loop)ending=when+buffer.duration/Math.max(.1,source.playbackRate.value);
+      return voice;
+    } catch(error) {
+      source.onended=null;
+      disconnect();
+      if(started)source.stop();
+      throw error;
+    }
   }
   hit(h: Hit, when: number, beatSeconds: number) {
     return this.voice(h.track,h.key,h.velocity,when,h.length*beatSeconds);

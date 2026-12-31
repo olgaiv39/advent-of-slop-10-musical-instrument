@@ -1,17 +1,22 @@
 import './style.css';
-import { blank, beatCount, demo, inScale, mod, noteName, presets, readProject, secondsPerBeat, takeNote, tracks } from './music';
-import type { Project, Track } from './music';
-import { asWave, renderMix } from './audio';
-import type { Voice } from './audio';
-import { Transport } from './transport';
-import { album, winter } from './scene';
+import { blank, beatCount, demo, inScale, mod, noteName, presets, readProject, secondsPerBeat, takeNote, tracks } from './music.ts';
+import type { Project, Track } from './music.ts';
+import { asWave, renderMix } from './audio.ts';
+import type { Voice } from './audio.ts';
+import { Transport } from './transport.ts';
+import { album, winter } from './scene.ts';
+import { SessionStorage, sessionKey } from './session-storage.ts';
+import { tapeTime } from './timing.ts';
 
 const root=document.querySelector<HTMLElement>('#app')!;
 const starter=demo(0);
-const storage='december-2000-v1';
-let saved:Project | null=null;
-try {saved=readProject(JSON.parse(localStorage.getItem(storage)??'null'));} catch { /* Storage is optional. */ }
+const session=new SessionStorage(
+  ()=>localStorage.getItem(sessionKey),
+  raw=>localStorage.setItem(sessionKey,raw),
+);
+const saved=session.restore();
 let project=saved??starter;
+let pristineStarter=!saved;
 let chosen:Track=0;
 let octave=48;
 let chromatic=false;
@@ -20,7 +25,9 @@ let quantize=true;
 let pedal=false;
 let recording=false;
 let lastTake:Project | null=null;
-let entering=false;
+let recordingRequest: symbol | undefined;
+let composingRequest: symbol | undefined;
+let importRevision=0;
 let uiTime=-Infinity;
 let editEpoch=0;
 let printed:{key:string; render:Promise<AudioBuffer>} | null=null;
@@ -39,7 +46,7 @@ root.innerHTML=`
     <div class="opening"><p class="eyebrow"><i aria-hidden="true"></i> Warsaw after midnight.</p>
       <h1 id="heading">December,<br><em>2000</em></h1>
       <p class="question">What does your December sound like?</p>
-      <div class="open-actions"><button type="button" class="warm" id="demo">${saved?.hits.length?'Play saved session':'Play a demo'} <span aria-hidden="true">▶</span></button>
+      <div class="open-actions"><button type="button" class="warm" id="demo">${pristineStarter?'Play a demo':'Play session'} <span aria-hidden="true">▶</span></button>
         <button type="button" class="ghost" id="compose">Start composing</button></div>
     </div>
     <p class="room-caption">WARSZAWA <span></span> XII 2000</p>
@@ -93,6 +100,15 @@ root.innerHTML=`
         <section class="channel master"><div class="channel-head"><span>Master</span><output id="master-value">78%</output></div><input type="range" id="master" min="0" max="1" step=".01" aria-label="Master volume"></section></div>
     </details>
 
+    <aside class="session-recovery" id="session-recovery" hidden aria-label="Session recovery">
+      <p id="storage-status" role="status"></p>
+      <button type="button" class="small" id="review-save">Review saved session</button>
+      <button type="button" class="small" id="retry-save" hidden>Retry saving</button>
+      <button type="button" class="small" id="load-save" hidden>Load saved session</button>
+      <button type="button" class="small" id="replace-save" hidden>Save current session here</button>
+      <button type="button" class="small" id="download-save" hidden>Download stored copy</button>
+      <button type="button" class="small" id="download-current">Download current session</button>
+    </aside>
     <div class="footer"><details class="help"><summary>Keyboard &amp; recording help</summary><p>Use the letter keys marked on the piano. Hold a key to sustain, or switch Sustain on for the pedal. Press Space to play or pause and R to record when focus is outside a control. Choose a layer before playing. Overdub adds notes to a take. With Overdub off, recording replaces that layer. In Pulse, the keys cycle through drum voices. In Winter, they alternate between wind and passing tram. Hide the tab to pause the session.</p></details>
       <label class="file-label" for="import">Open project</label><input class="screen-reader" id="import" type="file" accept=".json,application/json"><span id="status" role="status"></span></div>
   </section>
@@ -139,10 +155,56 @@ const pointer=new Map<number,number>();
 let mappings=new Map<string,number>();
 let sustainKey=false;
 let saveId=0;
+let dirty=false;
+let feedbackRevision=0;
+let pendingTakeFeedback: number | undefined;
 
-function persist() { try{localStorage.setItem(storage,JSON.stringify(project));}catch{/* Storage is optional. */} }
-function save() { clearTimeout(saveId);saveId=window.setTimeout(persist,150); }
-function setMessage(text:string) {at('status').textContent=text;announceTime=performance.now();}
+function showStorage() {
+  const panel=at('session-recovery'), problem=session.issue, record=session.record;
+  panel.hidden=!problem;
+  if(!problem)return;
+  const messages={
+    unavailable:'Saved sessions could not be read. Automatic saving is paused.',
+    'write-failed':'This session could not be saved. Your changes are still open here.',
+    changed:'The saved session changed. Automatic saving is paused.',
+    damaged:'The saved session is damaged. Its original copy has been kept.',
+    unsupported:'This saved session uses an unsupported format. Its original copy has been kept.',
+  };
+  const reviewed=record?.kind==='valid' ? ` Saved session: “${record.project.title.trim()||'Untitled'}”.` :
+    record?.kind==='missing' ? ' The saved slot is empty.' : '';
+  at('storage-status').textContent=messages[problem]+reviewed;
+  at('retry-save').hidden=!session.canRetry;
+  at('load-save').hidden=record?.kind!=='valid';
+  at('replace-save').hidden=!record;
+  at('download-save').hidden=!record||record.kind==='missing';
+}
+function persist() {
+  if(!dirty)return;
+  if(session.save(project)){
+    dirty=false;
+    if(pendingTakeFeedback===feedbackRevision)setMessage('Take saved.');
+    pendingTakeFeedback=undefined;
+  }
+  showStorage();
+}
+function protectSession() {
+  if(!pristineStarter)return;
+  pristineStarter=false;
+  at('demo').firstChild!.textContent='Play session ';
+}
+function save() {
+  protectSession();
+  importRevision++;
+  pendingTakeFeedback=undefined;
+  dirty=true;
+  clearTimeout(saveId);
+  saveId=window.setTimeout(persist,150);
+}
+function setMessage(text:string) {
+  feedbackRevision++;
+  at('status').textContent=text;
+  announceTime=performance.now();
+}
 function display() {
   at('tape-title').textContent=project.title.trim()||'Untitled';
   switchState('play',audio.playing);
@@ -200,17 +262,25 @@ function pressed(key:number) {
   return [...held.values(),...latched].some(h=>h.key===key);
 }
 function inputSoundError(){setMessage('Audio could not start. Tap Play or a key to try again.');}
-async function down(token:string,key:number){
+function down(token:string,key:number){
   if(held.has(token)||(!chromatic&&!inScale(key)))return;
   const h:Held={key,track:chosen,onset:recording?audio.absolute:null,generation:editEpoch};
   held.set(token,h);
   cells.get(key)?.classList.add('ringing');
+  void soundHeld(token,h);
+  return h;
+}
+async function soundHeld(token:string,h:Held){
   try {
-    const sound=await audio.open();
+    await audio.open();
     if(held.get(token)!==h)return;
-    h.voice=sound.voice(h.track,key,.73,sound.ctx.currentTime+.006);
+    const sound=audio.readySound();
+    h.voice=sound.voice(h.track,h.key,.73,sound.ctx.currentTime+.006);
   } catch {
-    held.delete(token);inputSoundError();
+    if(held.get(token)!==h)return;
+    held.delete(token);
+    if(!pressed(h.key))cells.get(h.key)?.classList.remove('ringing');
+    inputSoundError();
   }
 }
 function write(h:Held,boundary=audio.absolute){
@@ -249,37 +319,72 @@ function finishRecording(){
   display();save();
 }
 async function record(){
-  if(recording){finishRecording();setMessage('Take saved.');return;}
-  if(entering)return;
-  entering=true;
+  if(recording){
+    finishRecording();
+    setMessage('Take complete.');
+    pendingTakeFeedback=feedbackRevision;
+    return;
+  }
+  if(recordingRequest)return;
+  const request=Symbol(), track=chosen, add=overdub;
+  recordingRequest=request;
+  composingRequest=undefined;
+  importRevision++;
   try {
     await audio.open();
-    lastTake=structuredClone(project);
-    if(!overdub){
-      project.hits=project.hits.filter(h=>h.track!==chosen);
-      if(audio.playing)audio.retime();
+    if(recordingRequest!==request)return;
+    const previous=project.hits, before=structuredClone(project);
+    try {
+      if(!add){
+        project.hits=previous.filter(h=>h.track!==track);
+        if(audio.playing)audio.retime();
+      }
+      audio.startReady();
+    } catch(error) {
+      project.hits=previous;
+      throw error;
     }
-    await audio.start();
+    lastTake=before;
+    protectSession();
     recording=true;editEpoch++;
-    display();setMessage(overdub?'Recording an overdub.':'Recording a replacement take.');
-  } catch {inputSoundError();}
-  finally {entering=false;}
+    display();setMessage(add?'Recording an overdub.':'Recording a replacement take.');
+  } catch {
+    if(recordingRequest===request)inputSoundError();
+  } finally {
+    if(recordingRequest===request)recordingRequest=undefined;
+  }
 }
 function pause(){
+  recordingRequest=undefined;
+  composingRequest=undefined;
   finishRecording();releaseAll(true);audio.pause();
 }
 function stop(){
+  recordingRequest=undefined;
+  composingRequest=undefined;
   finishRecording();releaseAll(true);audio.stop();
 }
 async function play(){
+  composingRequest=undefined;
   try{await audio.start();}catch{inputSoundError();}
 }
-function load(p:Project) {
-  stop();project=p;editEpoch++;
+function load(p:Project, saveLoaded=true) {
+  stop();project=p;editEpoch++;importRevision++;
+  protectSession();
+  pendingTakeFeedback=undefined;
   printed=null;lastTake=null;
-  audio.replace(project);save();display();
+  audio.replace(project);
+  if(saveLoaded)save();
+  else {
+    clearTimeout(saveId);
+    dirty=false;
+  }
+  display();
 }
-function selectTrack(i:number){chosen=i as Track;display();}
+function selectTrack(i:number){
+  if(i!==chosen)recordingRequest=undefined;
+  chosen=i as Track;display();
+}
 function exportName(p: Project){
   return (p.title.trim().toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,55)||'december-2000');
 }
@@ -354,8 +459,10 @@ keys.addEventListener('click',e=>{
   const button=(e.target as HTMLElement).closest<HTMLButtonElement>('[data-note]');
   if(!button||button.disabled)return;
   const note=Number(button.dataset.note),token='button'+note;
-  void down(token,note);
-  setTimeout(()=>up(token),270);
+  const noteHeld=down(token,note);
+  if(noteHeld)setTimeout(()=>{
+    if(held.get(token)===noteHeld)up(token);
+  },270);
 });
 document.addEventListener('keydown',e=>{
   if(e.repeat||e.metaKey||e.ctrlKey||e.altKey||document.querySelector('dialog[open]'))return;
@@ -377,6 +484,11 @@ document.addEventListener('visibilitychange',()=>{
   if(document.hidden){pause();void audio.context?.suspend().catch(()=>{});}
 });
 window.addEventListener('pagehide',persist);
+window.addEventListener('storage',event=>{
+  if(event.key!==sessionKey&&event.key!==null)return;
+  if(event.storageArea!==localStorage)return;
+  session.changed();showStorage();
+});
 
 root.addEventListener('click',e=>{
   const b=(e.target as HTMLElement).closest<HTMLButtonElement>('button');
@@ -391,32 +503,68 @@ root.addEventListener('click',e=>{
     m[type]=!m[type];audio.sound?.update(project);save();display();return;
   }
   switch(b.id){
-    case 'demo': if(!project.hits.length)load(demo(0)); void play(); break;
-    case 'compose':
-      if(!saved && project===starter && !audio.playing)load(blank());
-      void audio.open().catch(inputSoundError);
+    case 'demo': void play(); break;
+    case 'compose': {
+      if(pristineStarter && !recordingRequest && !audio.playing)load(blank());
+      const request=Symbol();
+      composingRequest=request;
+      void audio.open().catch(()=>{
+        if(composingRequest===request)inputSoundError();
+      }).finally(()=>{
+        if(composingRequest===request)composingRequest=undefined;
+      });
       keys.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus({preventScroll:true});
       if(innerWidth<740)at('studio').scrollIntoView({block:'start'});
       break;
+    }
     case 'play': void play();break;
     case 'pause': pause();break;
     case 'stop': stop();break;
     case 'record': void record();break;
-    case 'loop': {const beat=audio.position;audio.loop=!audio.loop;audio.positionAt(beat);display();break;}
+    case 'loop': {recordingRequest=undefined;const beat=audio.position;audio.loop=!audio.loop;audio.positionAt(beat);display();break;}
     case 'lower': changeOctave(-1);break;
     case 'higher': changeOctave(1);break;
     case 'scale': releaseAll();chromatic=!chromatic;makeKeys();display();break;
     case 'sustain': pedal=!pedal;clearPedal();display();break;
     case 'undo': if(lastTake){load(lastTake);setMessage('Last recording undone.');}break;
     case 'clear-track':
-      finishRecording();project.hits=project.hits.filter(h=>h.track!==chosen);audio.retime();save();setMessage(`${tracks[chosen].name} cleared.`);break;
+      recordingRequest=undefined;finishRecording();project.hits=project.hits.filter(h=>h.track!==chosen);audio.retime();save();setMessage(`${tracks[chosen].name} cleared.`);break;
     case 'clear': at<HTMLDialogElement>('confirm').showModal();break;
     case 'erase':
       stop();project.hits=[];project.title='Untitled';lastTake=null;save();display();at<HTMLDialogElement>('confirm').close();setMessage('All tracks cleared.');break;
     case 'burn':openCD();break;
     case 'wav':void burn('wav');break;
     case 'cover':void burn('png');break;
-    case 'json':download(new Blob([JSON.stringify(project,null,2)],{type:'application/json'}),exportName(project)+'.json');break;
+    case 'json':
+    case 'download-current':download(new Blob([JSON.stringify(project,null,2)],{type:'application/json'}),exportName(project)+'.json');break;
+    case 'review-save':session.review();showStorage();break;
+    case 'retry-save':persist();break;
+    case 'load-save': {
+      const record=session.record;
+      if(record?.kind!=='valid'||!window.confirm('Load the reviewed saved session and discard the current in-memory session? Download the current session first to keep it.'))break;
+      const restored=session.loadReviewed(record);
+      if(restored)load(restored,false);
+      showStorage();
+      break;
+    }
+    case 'replace-save': {
+      const record=session.record;
+      if(!record)break;
+      const message=record.kind==='missing' ? 'Save the current session into the reviewed empty slot?' :
+        'Replace the reviewed saved session? Download its stored copy first if you need to keep it.';
+      if(window.confirm(message)&&session.replaceReviewed(record,project)){
+        dirty=false;
+        pendingTakeFeedback=undefined;
+        setMessage('Current session saved.');
+      }
+      showStorage();
+      break;
+    }
+    case 'download-save': {
+      const raw=session.record?.raw;
+      if(raw!=null)download(new Blob([raw],{type:'application/json'}),'december-2000-stored-copy.json');
+      break;
+    }
   }
 });
 root.addEventListener('input',e=>{
@@ -436,27 +584,33 @@ root.addEventListener('change',async e=>{
     case 'track-select':selectTrack(Number(input.value));break;
     case 'tempo':{
       const value=Number(input.value);if(!Number.isFinite(value)||!input.value){display();break;}
-      finishRecording();project.tempo=Math.max(40,Math.min(180,Math.round(value)));audio.retime();save();display();break;
+      recordingRequest=undefined;finishRecording();project.tempo=Math.max(40,Math.min(180,Math.round(value)));audio.retime();save();display();break;
     }
     case 'bars':{
       const next=Number(input.value) as Project['bars'];
       const clipped=project.hits.filter(h=>h.beat>=next*4).length;
       if(clipped && !window.confirm(`Shortening this loop removes ${clipped} notes beyond bar ${next}. Continue?`)){display();break;}
+      recordingRequest=undefined;
+      const position=audio.position;
       finishRecording();project.bars=next;project.hits=project.hits.filter(h=>h.beat<beatCount(project)).map(h=>({...h,length:Math.min(h.length,beatCount(project))}));
-      audio.retime();save();display();break;
+      audio.positionAt(position);save();display();break;
     }
     case 'metro':audio.click=input.checked;break;
     case 'quantize':quantize=input.checked;break;
-    case 'overdub':overdub=input.checked;break;
-    case 'position':finishRecording();audio.positionAt(Number(input.value));break;
+    case 'overdub':recordingRequest=undefined;overdub=input.checked;break;
+    case 'position':recordingRequest=undefined;finishRecording();audio.positionAt(Number(input.value));break;
     case 'import':{
       const file=input.files?.[0];if(!file)return;
+      const request=++importRevision;
+      input.value='';
       try{
         const imported=file.size<1_000_000?readProject(JSON.parse(await file.text())):null;
+        if(request!==importRevision)break;
         if(!imported){setMessage('That file is not a December, 2000 project.');break;}
         load(imported);setMessage('Project opened.');
-      }catch{setMessage('That project could not be opened.');}
-      finally{input.value='';}
+      }catch{
+        if(request===importRevision)setMessage('That project could not be opened.');
+      }
       break;
     }
   }
@@ -471,8 +625,7 @@ function updateTape(){
   if(document.activeElement!==tape)tape.value=String(p);
   const bar=Math.min(project.bars,Math.floor(p/4)+1),beat=Math.floor(p)%4+1;
   at('clock').textContent=`${String(bar).padStart(2,'0')}·${String(beat).padStart(2,'0')}`;
-  const s=p*secondsPerBeat(project);
-  at('tape-time').textContent=`${String(Math.floor(s/60)).padStart(2,'0')}:${(s%60).toFixed(1).padStart(4,'0')}`;
+  at('tape-time').textContent=tapeTime(p*secondsPerBeat(project));
   const values=audio.sound?.meters()??[0,0,0,0,0,0];
   meter=meter.map((v,i)=>Math.max(values[i]!,v*.79));
   for(const [i,card] of channelCards.entries())card.querySelector<HTMLElement>('.meter span')!.style.transform=`scaleX(${meter[i]})`;
@@ -485,5 +638,5 @@ function updateTape(){
 }
 at<HTMLDetailsElement>('mixer').open=innerWidth>=740;
 at<HTMLDetailsElement>('session').open=innerWidth>=740;
-makeKeys();display();
+makeKeys();display();showStorage();
 winter(roomArt,at<HTMLCanvasElement>('winter'),()=>meter,updateTape);
