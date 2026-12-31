@@ -46,7 +46,7 @@ root.innerHTML=`
     <div class="opening"><p class="eyebrow"><i aria-hidden="true"></i> Warsaw after midnight.</p>
       <h1 id="heading">December,<br><em>2000</em></h1>
       <p class="question">What does your December sound like?</p>
-      <div class="open-actions"><button type="button" class="warm" id="demo"><span id="demo-label"></span> <span aria-hidden="true">▶</span></button>
+      <div class="open-actions"><button type="button" class="warm" id="demo">${pristineStarter?'Play a demo':'Play session'} <span aria-hidden="true">▶</span></button>
         <button type="button" class="ghost" id="compose">Start composing</button></div>
     </div>
     <p class="room-caption">WARSZAWA <span></span> XII 2000</p>
@@ -190,7 +190,7 @@ function persist() {
 function protectSession() {
   if(!pristineStarter)return;
   pristineStarter=false;
-  at('demo-label').textContent='Play session';
+  at('demo').firstChild!.textContent='Play session ';
 }
 function save() {
   protectSession();
@@ -638,6 +638,5 @@ function updateTape(){
 }
 at<HTMLDetailsElement>('mixer').open=innerWidth>=740;
 at<HTMLDetailsElement>('session').open=innerWidth>=740;
-at('demo-label').textContent=pristineStarter?'Play a demo':'Play session';
 makeKeys();display();showStorage();
 winter(roomArt,at<HTMLCanvasElement>('winter'),()=>meter,updateTape);
