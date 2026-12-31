@@ -156,6 +156,8 @@ let mappings=new Map<string,number>();
 let sustainKey=false;
 let saveId=0;
 let dirty=false;
+let feedbackRevision=0;
+let pendingTakeFeedback: number | undefined;
 
 function showStorage() {
   const panel=at('session-recovery'), problem=session.issue, record=session.record;
@@ -178,7 +180,11 @@ function showStorage() {
 }
 function persist() {
   if(!dirty)return;
-  if(session.save(project))dirty=false;
+  if(session.save(project)){
+    dirty=false;
+    if(pendingTakeFeedback===feedbackRevision)setMessage('Take saved.');
+    pendingTakeFeedback=undefined;
+  }
   showStorage();
 }
 function protectSession() {
@@ -188,11 +194,16 @@ function protectSession() {
 function save() {
   protectSession();
   importRevision++;
+  pendingTakeFeedback=undefined;
   dirty=true;
   clearTimeout(saveId);
   saveId=window.setTimeout(persist,150);
 }
-function setMessage(text:string) {at('status').textContent=text;announceTime=performance.now();}
+function setMessage(text:string) {
+  feedbackRevision++;
+  at('status').textContent=text;
+  announceTime=performance.now();
+}
 function display() {
   at('tape-title').textContent=project.title.trim()||'Untitled';
   switchState('play',audio.playing);
@@ -307,7 +318,12 @@ function finishRecording(){
   display();save();
 }
 async function record(){
-  if(recording){finishRecording();setMessage('Take saved.');return;}
+  if(recording){
+    finishRecording();
+    setMessage('Take complete.');
+    pendingTakeFeedback=feedbackRevision;
+    return;
+  }
   if(recordingRequest)return;
   const request=Symbol(), track=chosen, add=overdub;
   recordingRequest=request;
@@ -354,6 +370,7 @@ async function play(){
 function load(p:Project, saveLoaded=true) {
   stop();project=p;editEpoch++;importRevision++;
   protectSession();
+  pendingTakeFeedback=undefined;
   printed=null;lastTake=null;
   audio.replace(project);
   if(saveLoaded)save();
@@ -536,6 +553,7 @@ root.addEventListener('click',e=>{
         'Replace the reviewed saved session? Download its stored copy first if you need to keep it.';
       if(window.confirm(message)&&session.replaceReviewed(record,project)){
         dirty=false;
+        pendingTakeFeedback=undefined;
         setMessage('Current session saved.');
       }
       showStorage();
