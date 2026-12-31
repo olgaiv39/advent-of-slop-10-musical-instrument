@@ -16,6 +16,7 @@ const session=new SessionStorage(
 );
 const saved=session.restore();
 let project=saved??starter;
+let pristineStarter=!saved;
 let chosen:Track=0;
 let octave=48;
 let chromatic=false;
@@ -45,7 +46,7 @@ root.innerHTML=`
     <div class="opening"><p class="eyebrow"><i aria-hidden="true"></i> Warsaw after midnight.</p>
       <h1 id="heading">December,<br><em>2000</em></h1>
       <p class="question">What does your December sound like?</p>
-      <div class="open-actions"><button type="button" class="warm" id="demo">${saved?.hits.length?'Play saved session':'Play a demo'} <span aria-hidden="true">▶</span></button>
+      <div class="open-actions"><button type="button" class="warm" id="demo"><span id="demo-label"></span> <span aria-hidden="true">▶</span></button>
         <button type="button" class="ghost" id="compose">Start composing</button></div>
     </div>
     <p class="room-caption">WARSZAWA <span></span> XII 2000</p>
@@ -180,7 +181,12 @@ function persist() {
   if(session.save(project))dirty=false;
   showStorage();
 }
+function protectSession() {
+  pristineStarter=false;
+  at('demo-label').textContent='Play session';
+}
 function save() {
+  protectSession();
   importRevision++;
   dirty=true;
   clearTimeout(saveId);
@@ -322,6 +328,7 @@ async function record(){
       throw error;
     }
     lastTake=before;
+    protectSession();
     recording=true;editEpoch++;
     display();setMessage(add?'Recording an overdub.':'Recording a replacement take.');
   } catch {
@@ -346,6 +353,7 @@ async function play(){
 }
 function load(p:Project, saveLoaded=true) {
   stop();project=p;editEpoch++;importRevision++;
+  protectSession();
   printed=null;lastTake=null;
   audio.replace(project);
   if(saveLoaded)save();
@@ -477,9 +485,9 @@ root.addEventListener('click',e=>{
     m[type]=!m[type];audio.sound?.update(project);save();display();return;
   }
   switch(b.id){
-    case 'demo': if(!project.hits.length)load(demo(0)); void play(); break;
+    case 'demo': void play(); break;
     case 'compose': {
-      if(!saved && project===starter && !audio.playing)load(blank());
+      if(pristineStarter && !recordingRequest && !audio.playing)load(blank());
       const request=Symbol();
       composingRequest=request;
       void audio.open().catch(()=>{
@@ -611,5 +619,6 @@ function updateTape(){
 }
 at<HTMLDetailsElement>('mixer').open=innerWidth>=740;
 at<HTMLDetailsElement>('session').open=innerWidth>=740;
+at('demo-label').textContent=pristineStarter?'Play a demo':'Play session';
 makeKeys();display();showStorage();
 winter(roomArt,at<HTMLCanvasElement>('winter'),()=>meter,updateTape);
