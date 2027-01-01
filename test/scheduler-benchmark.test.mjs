@@ -20,6 +20,8 @@ test('fractional scheduling boundaries distinguish horizon and insufficient lead
   for (const time of [.144999,.145001,.2]) {
     project.hits.push({track:0,key:48,beat:(time-.075)*2,length:.02,velocity:.2});
   }
+  const nearGuard=compare(project,[0,.194],false);
+  assert.equal(nearGuard.scheduled,2,'a note with 6 ms lead belongs in the schedule');
   const initial=observe(project,[0],false).soundEvents;
   assert.deepEqual(initial.map(event=>event.id),['n0']);
   for(const [callback,accepted] of [[.194999,true],[.195,true],[.195001,false]]){
