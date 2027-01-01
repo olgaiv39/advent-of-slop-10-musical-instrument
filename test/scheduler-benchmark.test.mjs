@@ -27,3 +27,14 @@ test('fractional scheduling boundaries distinguish horizon and insufficient lead
     assert.equal(observed.some(event=>event.id==='n2'),accepted,'note lead around 5 ms');
   }
 });
+
+test('absolute time oracle crosses a loop boundary without repeating event identities',()=>{
+  const project=blank(120,4);
+  project.hits=[{track:0,key:48,beat:.125,length:.05,velocity:.2},
+    {track:0,key:48,beat:15.8125,length:.05,velocity:.2}];
+  const callbacks=Array.from({length:365},(_,index)=>index*.024);
+  const result=compare(project,callbacks,false);
+  assert.equal(result.duplicate,0);
+  assert.equal(result.missed,0);
+  assert.ok(result.scheduledTrace.filter(event=>event.id==='n0').length>1);
+});
